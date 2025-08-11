@@ -1,0 +1,47 @@
+--write a PL/SQL procedure to generate a monthly summary (total sales per region) and store the results in a separate summary table.
+
+CREATE OR REPLACE PROCEDURE proc_gen_sumry_mon_wise (p_month DATE) IS
+
+   CURSOR c1 IS
+      SELECT a.sales_hd_region AS region,
+             SUM(b.sales_ln_qty * b.sales_ln_unit_price) AS total_sales
+        FROM sales_hd a,
+             sales_ln b
+       WHERE a.sales_hd_id = b.sales_ln_hd_id
+         AND TRUNC(a.sales_hd_date, 'MM') = TRUNC(p_month, 'MM')
+       GROUP BY a.sales_hd_region;
+
+   v_summary_id NUMBER;
+
+BEGIN
+   DELETE FROM sal_reg_mon_summ
+    WHERE srms_month = TO_CHAR(TRUNC(p_month, 'MM'), 'YYYY-MM');
+
+   FOR cr1 IN c1 LOOP
+      -- Generate next ID manually
+      SELECT NVL(MAX(srms_summary_id), 0) + 1
+        INTO v_summary_id
+        FROM sal_reg_mon_summ;
+
+      INSERT INTO sal_reg_mon_summ (
+         srms_summary_id,
+         srms_month,
+         srms_region,
+         srms_tot_sales
+      ) VALUES (
+         v_summary_id,
+         TO_CHAR(TRUNC(p_month, 'MM'), 'YYYY-MM'),
+         cr1.region,
+         cr1.total_sales
+      );
+   END LOOP;
+
+   COMMIT;
+
+EXCEPTION
+   WHEN OTHERS THEN
+      ROLLBACK;
+      DBMS_OUTPUT.PUT_LINE('Error: ' || SQLERRM);
+
+END;
+/
